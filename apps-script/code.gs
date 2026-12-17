@@ -45,6 +45,8 @@
  *
  * VERSION HISTORY (newest first)
  *
+ * 6.3: Bottom sheets close with a swipe down. The public demo offers only the sample accounts (DEMO_ONLY).
+ *
  * 6.2: Frosted-glass look, repeated landing sections removed, field-level errors, error messages that stay until
  *    dismissed, 44px targets, focus kept inside pop-ups, privacy notice.
  *
@@ -62,7 +64,9 @@
  * ========================================================================== */
 
 const APP = 'WeTrack';
-const VERSION = '6.2';
+const VERSION = '6.3';
+// build.js sets this to true for the public demo: only the two sample accounts, no sign-up or account changes.
+const DEMO_ONLY = false;
 
 // Minimum age to register (the old school rule was "born in 2008 or earlier", which is 18 in 2026).
 const MIN_AGE = 18;
@@ -246,6 +250,7 @@ function publicBoot() {
 
 // Creates an account. Everything is checked here on the server; the page's own checks are only for friendly feedback.
 function publicRegister(a) {
+  if (DEMO_ONLY) return { ok: false, error: 'Sign-up is turned off in this demo.' };
   a = a || {};
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -398,6 +403,7 @@ function api(token, fn, args) {
 
   const entry = API.hasOwnProperty(fn) ? API[fn] : null;
   if (!entry) return { ok: false, error: 'Unknown action.' };
+  if (DEMO_ONLY && (fn === 'updateAccount' || fn === 'deleteAccount')) return { ok: false, error: 'Sample accounts cannot be changed or deleted.' };
 
   const user = { id: row.UserID, username: row.Username, _x: row, _token: String(token) };
   const lock = entry[1] === 'w' ? LockService.getScriptLock() : null;

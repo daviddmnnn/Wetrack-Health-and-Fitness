@@ -1,6 +1,6 @@
 {
   "name": "wetrack",
-  "version": "6.2.0",
+  "version": "6.3.0",
   "private": true,
   "description": "WeTrack: personal health and fitness tracker (Google Apps Script app with a browser-only demo).",
   "scripts": {

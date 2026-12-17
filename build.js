@@ -24,11 +24,20 @@ code = swap(code, /const TERMS = \[[\s\S]*?\n\];/, `const TERMS = [
 
 code = swap(code, /const PRIVACY = \[[\s\S]*?\n\];/, `const PRIVACY = [
   'Everything you type, including the demo account records, is kept in this browser only. It is never uploaded.',
-  'The demo account is rebuilt once a day. Accounts you create stay until you press Reset demo or clear your browser data.',
+  'There is no sign-up. The two sample accounts are rebuilt once a day, or when you press Reset demo.',
   'No advertising or analytics cookies. The fonts are served by this site. Cloudflare hosts the files and receives ordinary request information such as your IP address.'
 ];`);
 
+code = swap(code, 'const DEMO_ONLY = false;', 'const DEMO_ONLY = true;');
+
 let html = read('apps-script/Index.html');
+html = swap(html, '<html lang="en"', '<html data-demo lang="en"');
+// one way in: the sample accounts
+html = swap(html, /<button class="btn arrow" type="button" data-act="toRegister">Get started[\s\S]*?id="heroSecond">See how it works<\/button>/,
+  '<button class="btn arrow" type="button" data-act="openLogin">Try the demo<span class="go"><span data-ico="arrow"></span></span></button>\n            <button class="btn secondary" type="button" data-act="heroSecond" id="heroSecond">See how it works</button>');
+html = swap(html, 'data-act="toRegister">Create your account<span', 'data-act="openLogin">Try the demo<span');
+html = swap(html, 'data-act="openLogin">Sign in</button>', 'data-act="openLogin">Open demo</button>');
+html = swap(html, 'Export or erase anytime', 'No sign-up needed');
 html = swap(html, /  <link rel="preconnect" href="https:\/\/fonts[\s\S]*?display=swap" rel="stylesheet">\n/, '  <link rel="stylesheet" href="fonts.css">\n');
 html = swap(html, '<?= app ?>', 'WeTrack');
 html = swap(html, '<base target="_top">\n', '');

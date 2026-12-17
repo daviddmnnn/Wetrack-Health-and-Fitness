@@ -642,6 +642,10 @@ body.in-app { background-attachment: fixed; background-image: radial-gradient(40
 .field-error { color: var(--danger); font-size: 13px; font-weight: 600; }
 #toast button { background: none; border: 0; color: inherit; min-width: 44px; min-height: 44px; margin: -10px -12px -10px 0; cursor: pointer; display: grid; place-items: center; }
 
+@media (max-width: 640px) {
+  .modal-box { overscroll-behavior: contain; }
+  .modal-box::before { content: ''; display: block; width: 40px; height: 5px; margin: -12px auto 12px; border-radius: 99px; background: var(--border-strong); }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -835,6 +839,9 @@ var PAGE = '';           // current page name
 var RENDER_ID = 0;       // lets a slow page ignore its answer when you already moved on
 var ACTIONS = {}, FORMS = {}, CHANGES = {}, INPUTS = {};   // what buttons, forms and fields do (filled in below)
 
+// True only in the built portfolio demo (build.js marks the page): sample accounts only, no sign-up.
+var DEMO = document.documentElement.hasAttribute('data-demo');
+
 function $(sel, root) { return (root || document).querySelector(sel); }
 function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
@@ -986,6 +993,53 @@ function confirmBox(o) {
     window.__modalCancel = function () { closeModal(); resolve(false); };
   });
 }
+// Closes the open pop-up the same way Escape does (a yes/no question counts as "no").
+function dismissModal() {
+  if (window.__modalCancel) { var f = window.__modalCancel; window.__modalCancel = null; f(); } else closeModal();
+}
+// On phones pop-ups are bottom sheets: drag one down to close it. A drag only starts when the sheet (and any
+// scrolling box under the finger) is already at the top, so scrolling inside a long sheet still works.
+(function () {
+  var box = null, startY = 0, startX = 0, startAt = 0, dy = 0, dragging = false;
+  function atTop(el) {
+    for (; el && el !== box.parentNode; el = el.parentNode) if (el.scrollTop > 0) return false;
+    return true;
+  }
+  function snapBack() {
+    if (!box) return;
+    box.style.transition = 'transform .25s var(--ease)';
+    box.style.transform = '';
+  }
+  document.addEventListener('touchstart', function (e) {
+    box = null;
+    var sheet = e.target.closest('.modal-box');
+    if (!sheet || e.touches.length !== 1 || !window.matchMedia('(max-width: 640px)').matches) return;
+    box = sheet;
+    if (!atTop(e.target)) { box = null; return; }
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; startAt = e.timeStamp; dy = 0; dragging = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!box) return;
+    var y = e.touches[0].clientY - startY, x = e.touches[0].clientX - startX;
+    if (!dragging) {
+      if (Math.abs(y) < 8 && Math.abs(x) < 8) return;
+      if (y <= 0 || Math.abs(x) > y) { box = null; return; }   // scrolling up or sideways: leave it to the browser
+      dragging = true;
+      box.style.animation = 'none'; box.style.transition = 'none';
+    }
+    if (e.cancelable) e.preventDefault();
+    dy = Math.max(0, y);
+    box.style.transform = 'translateY(' + dy + 'px)';
+  }, { passive: false });
+  document.addEventListener('touchend', function (e) {
+    if (!box || !dragging) { box = null; return; }
+    var far = dy > Math.min(120, box.offsetHeight * 0.3);
+    var flick = dy > 40 && dy / Math.max(1, e.timeStamp - startAt) > 0.5;
+    if (far || flick) dismissModal(); else snapBack();
+    box = null;
+  });
+  document.addEventListener('touchcancel', function () { if (dragging) snapBack(); box = null; });
+})();
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Tab' && $('#modal')) {
     var stops = $$('#modal a[href], #modal button, #modal input:not([type=hidden]), #modal select, #modal textarea').filter(function (el) { return !el.disabled && el.offsetParent; });
@@ -996,7 +1050,7 @@ document.addEventListener('keydown', function (e) {
     }
   }
   if (e.key === 'Escape') {
-    if ($('#modal')) { if (window.__modalCancel) { var f = window.__modalCancel; window.__modalCancel = null; f(); } else closeModal(); }
+    if ($('#modal')) dismissModal();
   }
 });
 
@@ -1369,6 +1423,13 @@ function doLogin(username, password, onError) {
 }
 
 ACTIONS.openLogin = function () {
+  if (DEMO) {
+    openModal('<button class="modal-x" type="button" data-act="closeModal" aria-label="Close">' + icon('x') + '</button>' +
+      '<h3>Choose a sample account</h3><p class="muted">No sign-up needed. All the data is made up.</p>' +
+      '<div class="tiles mt"><button type="button" data-act="fillDemo" data-who="new">' + icon('user') + '<span>New account (empty)</span></button>' +
+      '<button type="button" data-act="fillDemo" data-who="history">' + icon('trend') + '<span>3 months of records</span></button></div>');
+    return;
+  }
   var demo = BOOT && BOOT.demo
     ? '<div class="demo-note mt"><strong>Just looking?</strong> Open a sample account. The data is made up; never add real information to it.' +
       '<div class="row wrap mt-s"><button class="btn small secondary" type="button" data-act="fillDemo" data-who="new">New account (empty)</button>' +
@@ -1484,6 +1545,10 @@ var Landing = (function () {
 
   /* ---------- static content ---------- */
   function renderContent() {
+    if (DEMO) {
+      STEPS[0] = ['Open a sample account', 'Start empty, or with three months of records.'];
+      STEPS[3] = ['Start over any time', 'Reset demo puts both sample accounts back as they were.'];
+    }
     $('#workGrid').innerHTML = FEATURES.map(function (f, i) {
       return '<li data-reveal style="--d:' + (i * 90) + 'ms;--ry:48px"><div class="work">' +
         '<span class="meta"><span>' + esc(f.cat) + ' — 0' + (i + 1) + '</span></span>' +
@@ -1494,7 +1559,7 @@ var Landing = (function () {
       return '<li data-reveal style="--d:' + (i * 80) + 'ms;--ry:24px"><div class="step"><span class="idx">0' + (i + 1) + '</span><h3>' + esc(s[0]) + '</h3><p>' + esc(s[1]) + '</p></div></li>';
     }).join('');
     renderStats();
-    $('#legal').textContent = '© ' + new Date().getFullYear() + ' WeTrack. A school project, rebuilt as a Google Apps Script web app.';
+    $('#legal').textContent = '© ' + new Date().getFullYear() + ' WeTrack. A school project' + (DEMO ? '. This is a browser-only demo.' : ', rebuilt as a Google Apps Script web app.');
   }
   function renderStats() {
     var items = [[facts.activities, 'Activities with guided plans'], [facts.levels, 'Levels in every plan'], [facts.foods, 'Foods ready to log'], [facts.windowDays, 'Day look-back for your estimate']];
@@ -1717,7 +1782,7 @@ var Landing = (function () {
       renderStats();
     }
     var second = $('#heroSecond');
-    if (b && b.demo) {
+    if (b && b.demo && !DEMO) {
       second.textContent = 'Try a sample account'; second.setAttribute('data-act', 'openLogin');
     }
   }
@@ -1734,7 +1799,7 @@ ACTIONS.scrollTo = function (el) {
   if (t) t.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 };
 ACTIONS.heroSecond = function () { var t = document.getElementById('how'); if (t) t.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
-ACTIONS.toRegister = function () { window.__modalCancel = null; closeModal(); show('register'); };
+ACTIONS.toRegister = function () { if (DEMO) { ACTIONS.openLogin(); return; } window.__modalCancel = null; closeModal(); show('register'); };
 ACTIONS.toLanding = function () { show('landing'); };
 
 /* ==========================================================================
@@ -2249,6 +2314,10 @@ PAGES.account = function () {
       '<div class="row wrap"><button class="btn secondary" type="button" data-act="exportData">' + icon('download') + 'Export my data</button>' +
       '<button class="btn danger" type="button" data-act="deleteAccount">' + icon('trash') + 'Delete my account</button></div>' +
       '<p class="muted mt-s">Deleting erases your profile and every record you logged. It cannot be undone.</p></div>';
+    if (DEMO) {   // sample accounts are shared by everyone who tries the demo: no password change, no deleting
+      return pageHead('My account', 'Sample details you can try editing.') + profile +
+        '<div class="card mt"><h3>Your data</h3><p class="sub">Download a copy of this sample account.</p><button class="btn secondary" type="button" data-act="exportData">' + icon('download') + 'Export my data</button></div>';
+    }
     return pageHead('My account', 'Your details, sign-in and data.') + '<div class="grid two">' + profile + security + '</div><div class="mt">' + data + '</div>';
   });
 };

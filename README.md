@@ -3,7 +3,7 @@
 A personal health and fitness tracker: log workouts, meals, sleep and weight, set goals, follow guided exercise plans and
 see a 30-day weight estimate.
 
-**Live demo:** _add your Cloudflare link here_ 
+**Live demo:** _add your Cloudflare link here_ (no sign-up: pick a sample account) 
 
 | Sample account | Password | What it shows |
 |---|---|---|
@@ -24,8 +24,8 @@ see a 30-day weight estimate.
 | Server code | `apps-script/code.gs` | The same `code.gs`, run in the browser |
 
 The demo has no server. `build.js` wraps the unchanged backend, and `demo/runtime.js` stands in for the Google services it
-calls (spreadsheet, cache, lock, hashing and `google.script.run`). Each visitor gets a private sandbox. The demo account is
-rebuilt once a day so its charts stay current.
+calls (spreadsheet, cache, lock, hashing and `google.script.run`). Each visitor gets a private sandbox with two sample accounts and no sign-up. They are
+rebuilt once a day so the charts stay current.
 
 **The demo is not secure and is not meant to be:** sign-in is checked in the visitor's own browser. Real multi-user use
 needs the Apps Script deployment or a real backend.

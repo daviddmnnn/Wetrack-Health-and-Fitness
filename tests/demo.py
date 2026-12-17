@@ -39,42 +39,78 @@ with sync_playwright() as p:
         page.screenshot(path=os.path.join(SHOTS, f"demo-{label}-landing.png"))
         check("demo notice is visible", page.locator(".demo-strip").is_visible())
 
+        check("no sign-up button is offered", page.locator("[data-act=toRegister]:visible").count() == 0)
         page.locator(".lp-head [data-act=openLogin]").click()
-        page.fill("#loginForm input[name=username]", "demo")
-        page.fill("#loginPw", "demo12345")
-        page.click("#loginForm button[type=submit]")
-        page.locator("#main", has_text="Demo").wait_for(timeout=8000)
+        check("no username or password form", page.locator("#loginForm").count() == 0)
+        page.locator("#modal [data-who=history]").click()
+        page.locator("#main h1", has_text="Demo").wait_for(timeout=8000)
         page.wait_for_timeout(1200)
         page.screenshot(path=os.path.join(SHOTS, f"demo-{label}-app.png"))
-        check("demo account signs in", True)
+        check("three month account opens", True)
         check("no sideways scrolling", page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1)
-
         page.reload()
-        page.locator("#main", has_text="Demo").wait_for(timeout=8000)
+        page.locator("#main h1", has_text="Demo").wait_for(timeout=8000)
         check("reload keeps you signed in", True)
 
+        token = call("signIn", "demo", "demo12345")["token"]
         person = dict(firstName="Test", lastName="Person", username="visitor", email="v@example.com", contact="09171234567",
                       password="longpassword1", password2="longpassword1", gender="Other", birthdate="1995-05-05", terms=True)
-        check("register", call("publicRegister", person)["ok"])
-        token = call("signIn", "visitor", "longpassword1")["token"]
+        check("server refuses sign-up", not call("publicRegister", person)["ok"])
+        check("server refuses password changes", not call("api", token, "updateAccount", {"username": "demo", "password": "longpassword1", "again": "longpassword1", "current": "demo12345"})["ok"])
+        check("server refuses deleting a sample account", not call("api", token, "deleteAccount", {"current": "demo12345"})["ok"])
+        page.evaluate("go('account')"); page.locator("#main", has_text="Sample details").wait_for()
+        check("account page hides password and delete", page.locator("form[data-form=security], [data-act=deleteAccount]").count() == 0)
+
         today = call("api", token, "meta", {})["data"]["today"]
-        check("save a sleep record", call("api", token, "addSleep", {"date": today, "hours": 8, "quality": "Good"})["ok"])
-        page.reload()
-        check("record survives a reload", len(call("api", token, "sleep", {})["data"]) == 1)
         fresh = call("signIn", "newuser", "demo12345")["token"]
         check("new sample account is empty", call("api", fresh, "sleep", {})["data"] == [])
-        check("wrong password is refused", not call("signIn", "visitor", "nope-nope")["ok"])
-
-        page.evaluate("() => { const k='wetrack-demo', s=JSON.parse(localStorage[k]); s.seededOn='2000-01-01'; s.build='older'; localStorage[k]=JSON.stringify(s); }")
+        check("save a sleep record", call("api", fresh, "addSleep", {"date": today, "hours": 8, "quality": "Good"})["ok"])
         page.reload()
-        check("daily refresh keeps a visitor's own account", call("signIn", "visitor", "longpassword1")["ok"])
-        check("daily refresh rebuilds the demo account", call("signIn", "demo", "demo12345")["ok"])
-
+        check("record survives a reload", len(call("api", fresh, "sleep", {})["data"]) == 1)
         page.on("dialog", lambda d: d.accept())
         with page.expect_navigation():
             page.locator(".demo-strip button").click()
-        check("reset erases the visitor's account", not call("signIn", "visitor", "longpassword1")["ok"])
+        fresh = call("signIn", "newuser", "demo12345")["token"]
+        check("reset empties the new account again", call("api", fresh, "sleep", {})["data"] == [])
         check("no page errors " + str(errors), not errors)
         page.close()
+
+    print("swipe to close")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(URL)
+    cdp = ctx.new_cdp_session(page)
+    def swipe(dy, hold=0):
+        page.wait_for_timeout(500)
+        box = page.locator("#modal .modal-box").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + 24
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        for i in range(1, 9):
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y + dy * i / 8}]})
+            page.wait_for_timeout(hold)
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for_timeout(400)
+    gone = lambda: page.locator("#modal").count() == 0
+    opener = page.locator(".lp-head [data-act=openLogin]")
+    opener.tap(); swipe(40, 80)
+    check("a short slow drag springs back", not gone())
+    swipe(260)
+    check("sample account sheet closes on swipe down", gone())
+    page.locator("footer [data-act=showTerms]").tap(); swipe(300)
+    check("terms sheet closes on swipe down", gone())
+    opener.tap(); page.locator("#modal [data-who=history]").tap()
+    page.locator("#main h1", has_text="Demo").wait_for()
+    page.locator("#tabbar button", has_text="More").tap(); swipe(300)
+    check("More sheet closes on swipe down", gone())
+    page.evaluate("() => { window.answer = null; confirmBox({ title: 'Delete?', text: 'Test' }).then(a => { window.answer = a; }); }")
+    swipe(300)
+    check("swiping a yes/no question away means no", gone() and page.evaluate("window.answer") is False)
+    page.evaluate("openModal('<h3>Long</h3>' + '<p>line</p>'.repeat(80)); document.querySelector('#modal .modal-box').scrollTop = 400")
+    swipe(300)
+    check("a scrolled sheet scrolls back instead of closing", not gone())
+    check("no page errors " + str(errors), not errors)
+    ctx.close()
     browser.close()
 server.shutdown()
