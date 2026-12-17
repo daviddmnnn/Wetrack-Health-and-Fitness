@@ -1,0 +1,6 @@
+{
+  "name": "wetrack-demo",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "node build.js" },
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" }
+}

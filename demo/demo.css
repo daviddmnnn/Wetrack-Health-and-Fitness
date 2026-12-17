@@ -1,0 +1,4 @@
+.demo-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 7px 16px;
+  background: #0a0a0a; color: #fff; font: 13px/1.4 var(--font); text-align: center; }
+.demo-strip button { font: inherit; color: #fff; background: none; border: 1px solid rgba(255,255,255,.35); border-radius: 99px; padding: 2px 12px; cursor: pointer; }
+.demo-strip button:hover { background: rgba(255,255,255,.12); }
